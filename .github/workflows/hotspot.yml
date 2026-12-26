@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: d72770be4186fc05d2f54f857deb9218aeaca486
+          ref: d0141d1be5a443b896034bbeebd8ead090e3165a
           persist-credentials: false
       - run: rustup default stable
       - if: matrix.task == 'tests'
