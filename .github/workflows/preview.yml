@@ -1,0 +1,39 @@
+name: Airplane mode preview
+on:
+  push:
+    branches: [preview/airplane-c2bde86]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: c2bde863c3e7e5a1b163188e8719e4b320e7c97a
+          persist-credentials: false
+      - run: rustup default stable
+      - run: cargo build --release --locked -p smooth-shell
+      - run: target\release\smooth.exe --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smooth-x64-c2bde86
+          path: target/release/smooth.exe
+          if-no-files-found: error
+      - name: Render Quick Settings
+        run: |
+          New-Item -ItemType Directory shots
+          foreach ($variant in 'dark','light','de') {
+            $options = switch ($variant) { dark {'en'} light {'light','en'} de {'de'} }
+            & .\target\release\smooth.exe --render quick "shots/quick-$variant.png" scale=1.5 @options
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quick-settings
+          path: shots/*.png
+          if-no-files-found: error
+      - run: cargo test --workspace --locked
+        if: success() || failure()
