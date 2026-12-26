@@ -1,41 +1,35 @@
-name: Mobile hotspot checks
+name: Check mobile hotspot
 on:
   push:
     branches: [preview/mobile-hotspot]
 permissions:
   contents: read
 jobs:
-  windows:
+  verify:
     runs-on: windows-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        task: [tests, preview]
     steps:
       - uses: actions/checkout@v4
         with:
           ref: d0141d1be5a443b896034bbeebd8ead090e3165a
           persist-credentials: false
       - run: rustup default stable
-      - if: matrix.task == 'tests'
-        run: cargo fmt --all --check
-      - if: always() && matrix.task == 'tests'
-        run: cargo test --workspace --locked
-      - if: matrix.task == 'preview'
-        run: cargo build --profile fast --locked -p smooth-shell
-      - if: matrix.task == 'preview'
+      - run: cargo fmt --all --check
+      - run: cargo build --locked -p smooth-shell
+      - name: Render light, dark and German previews
         run: |
           New-Item -ItemType Directory shots
-          .\target\fast\smooth.exe --render quick shots/dark.png en scale=1.5
-          .\target\fast\smooth.exe --render quick shots/light.png light en scale=1.5
-          .\target\fast\smooth.exe --render quick shots/de.png de scale=1.5
-          if ((Get-ChildItem shots/*.png).Count -ne 3) { throw 'Missing render' }
-      - if: matrix.task == 'preview'
-        uses: actions/upload-artifact@v4
+          foreach ($variant in 'dark','light','de') {
+            $lang = if ($variant -eq 'de') { 'de' } else { 'en' }
+            $params = @('--render','quick',"shots/$variant.png",$lang,'scale=1.5')
+            if ($variant -eq 'light') { $params += 'light' }
+            $process = Start-Process -FilePath .\target\debug\smooth.exe -ArgumentList $params -Wait -PassThru -WindowStyle Hidden
+            if ($process.ExitCode -ne 0 -or !(Test-Path "shots/$variant.png")) { throw "Render failed for $variant" }
+          }
+      - uses: actions/upload-artifact@v4
         with:
           name: hotspot-previews
           path: shots/*.png
-      - if: matrix.task == 'tests'
-        run: cargo clippy --workspace --all-targets --locked
-
+      - run: cargo test --workspace --locked
+        if: success() || failure()
+      - run: cargo clippy --workspace --all-targets --locked
