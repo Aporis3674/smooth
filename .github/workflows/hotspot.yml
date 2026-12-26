@@ -1,0 +1,41 @@
+name: Mobile hotspot checks
+on:
+  push:
+    branches: [preview/mobile-hotspot]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [tests, preview]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d72770be4186fc05d2f54f857deb9218aeaca486
+          persist-credentials: false
+      - run: rustup default stable
+      - if: matrix.task == 'tests'
+        run: cargo fmt --all --check
+      - if: always() && matrix.task == 'tests'
+        run: cargo test --workspace --locked
+      - if: matrix.task == 'preview'
+        run: cargo build --profile fast --locked -p smooth-shell
+      - if: matrix.task == 'preview'
+        run: |
+          New-Item -ItemType Directory shots
+          .\target\fast\smooth.exe --render quick shots/dark.png en scale=1.5
+          .\target\fast\smooth.exe --render quick shots/light.png light en scale=1.5
+          .\target\fast\smooth.exe --render quick shots/de.png de scale=1.5
+          if ((Get-ChildItem shots/*.png).Count -ne 3) { throw 'Missing render' }
+      - if: matrix.task == 'preview'
+        uses: actions/upload-artifact@v4
+        with:
+          name: hotspot-previews
+          path: shots/*.png
+      - if: matrix.task == 'tests'
+        run: cargo clippy --workspace --all-targets --locked
+
