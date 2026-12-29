@@ -1,0 +1,33 @@
+name: Keyboard render fixtures
+on:
+  push:
+    branches: [preview/keyboard-fixtures]
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo build --locked -p smooth-shell
+      - name: Show the active language with sample keyboards
+        run: |
+          New-Item -ItemType Directory shots
+          foreach ($case in 'en','fa','en-ca','fr-ca') {
+            $env:RENDER_LAYOUT=$case
+            foreach ($variant in 'dark','light','de') {
+              $lang = if ($variant -eq 'de') { 'de' } else { 'en' }
+              $out = "shots/$case-$variant.png"
+              $params = @('--render','bar',$out,$lang,'scale=1.5','screen=490x900',"set=bar.order=['status']")
+              if ($variant -eq 'light') { $params += 'light' }
+              $proc=Start-Process -FilePath .\target\debug\smooth.exe -ArgumentList $params -Wait -PassThru -WindowStyle Hidden -RedirectStandardError "$out.log"
+              Get-Content "$out.log"
+              if ($proc.ExitCode -ne 0 -or !(Test-Path $out)) { throw "Render failed for $out" }
+            }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: keyboards
+          path: shots/*.png

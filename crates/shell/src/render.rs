@@ -1003,7 +1003,14 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let layout = |id, language: &str, region: &str, name: &str| smooth_core::keyboard::Layout { id, language: language.into(), region: region.into(), name: name.into(), ..Default::default() };
     st.keyboard.layouts = vec![layout(1, "en", "US", "English"), layout(2, "pl", "PL", "Polish")];
     smooth_core::keyboard::label(&mut st.keyboard.layouts);
-    st.keyboard.id = 1;
+    let case = std::env::var("RENDER_LAYOUT").unwrap_or_default();
+    st.keyboard.layouts = if case.ends_with("-ca") {
+        vec![layout(1, "en", "US", "English"), layout(2, "en", "CA", "English (Canada)"), layout(3, "fr", "FR", "French"), layout(4, "fr", "CA", "French (Canada)")]
+    } else {
+        vec![layout(1, "en", "US", "English"), layout(2, "fa", "IR", "Persian")]
+    };
+    smooth_core::keyboard::label(&mut st.keyboard.layouts);
+    st.keyboard.id = match case.as_str() { "en-ca" | "fa" => 2, "fr-ca" => 4, _ => 1 };
     st.desks.all = ["", "Work", ""].iter().enumerate().map(|(n, name)| os::desks::Desk { id: n.to_string(), name: name.to_string() }).collect();
     st.desks.shown = 1;
     st.wifi_ask = Some("Library".into());
