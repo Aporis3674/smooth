@@ -262,6 +262,7 @@ pub enum Tile {
     BatterySaver,
     Microphones,
     Cast,
+    Project,
     Accessibility,
 }
 
@@ -284,6 +285,7 @@ impl Tile {
         Tile::BatterySaver,
         Tile::Microphones,
         Tile::Cast,
+        Tile::Project,
         Tile::Accessibility,
     ];
     /// The wide ones come first, and also say how things stand.
@@ -1395,6 +1397,16 @@ mod tests {
         assert_eq!(Config::parse("[quick]\ntiles = []").quick.tiles, []);
         assert_eq!(Config::parse("[quick]\ntiles = 3").quick, QuickCfg::default());
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+    }
+    #[test]
+    fn project_is_optional_and_independent_of_cast() {
+        use Tile::*;
+        assert!(Tile::ALL.contains(&Project) && !Project.wide());
+        assert!(!QuickCfg::default().tiles.contains(&Project));
+        let mut c = Config::parse("[quick]\ntiles = ['cast', 'project']");
+        assert_eq!(c.quick.tiles, [Cast, Project]);
+        c.quick.toggle(Cast);
+        assert_eq!(Config::parse(&toml::to_string(&c).unwrap()).quick.tiles, [Project]);
     }
     #[test]
     fn a_tile_changes_places_only_with_its_like() {
