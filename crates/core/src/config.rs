@@ -270,6 +270,8 @@ impl Tile {
     pub const ALL: &'static [Tile] = &[
         Tile::Network,
         Tile::Bluetooth,
+        Tile::Airplane,
+        Tile::Hotspot,
         Tile::Sound,
         Tile::Power,
         Tile::Vpn,
@@ -280,8 +282,6 @@ impl Tile {
         Tile::ColourPicker,
         Tile::NightLight,
         Tile::DarkMode,
-        Tile::Airplane,
-        Tile::Hotspot,
         Tile::BatterySaver,
         Tile::Microphones,
         Tile::Cast,
@@ -290,7 +290,7 @@ impl Tile {
     ];
     /// The wide ones come first, and also say how things stand.
     pub fn wide(self) -> bool {
-        matches!(self, Tile::Network | Tile::Bluetooth | Tile::Sound | Tile::Power | Tile::Vpn)
+        matches!(self, Tile::Network | Tile::Bluetooth | Tile::Sound | Tile::Power | Tile::Vpn | Tile::Airplane | Tile::Hotspot)
     }
 }
 
@@ -1115,7 +1115,12 @@ impl Default for Bar {
 impl Default for QuickCfg {
     fn default() -> Self {
         use Tile::*;
-        Self { tiles: vec![Network, Bluetooth, Sound, Power, Quiet, Focus, Theme, Screenshot, ColourPicker, NightLight, Cast, Accessibility], percent: false, all_screens: false, chime: false }
+        Self {
+            tiles: vec![Network, Bluetooth, Airplane, Hotspot, Sound, Power, Quiet, Focus, Theme, Screenshot, ColourPicker, NightLight, Cast, Accessibility],
+            percent: false,
+            all_screens: false,
+            chime: false,
+        }
     }
 }
 impl Default for Status {
@@ -1397,6 +1402,12 @@ mod tests {
         assert_eq!(Config::parse("[quick]\ntiles = []").quick.tiles, []);
         assert_eq!(Config::parse("[quick]\ntiles = 3").quick, QuickCfg::default());
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+    }
+    #[test]
+    fn sharing_and_airplane_mode_follow_the_radios() {
+        use Tile::*;
+        let wide: Vec<_> = QuickCfg::default().tiles.into_iter().filter(|t| t.wide()).collect();
+        assert_eq!(wide, [Network, Bluetooth, Airplane, Hotspot, Sound, Power]);
     }
     #[test]
     fn project_is_optional_and_independent_of_cast() {

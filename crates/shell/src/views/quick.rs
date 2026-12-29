@@ -370,6 +370,15 @@ fn wide_tile(ui: &mut Ui, r: Rect, t: Tile) {
             };
             wide(ui, r, t, g::BLUETOOTH, "Bluetooth", sub, on, Act::Bluetooth(!on), n.bluetooth.map(|_| open(Quick::Bluetooth)));
         }
+        Tile::Airplane | Tile::Hotspot => {
+            let (glyph, name) = tile(t);
+            let state = if t == Tile::Airplane { n.airplane } else { n.hotspot };
+            let (sub, act) = match state {
+                Some(on) => (if on { tr("On") } else { tr("Off") }, if t == Tile::Airplane { Act::Airplane(!on) } else { Act::Hotspot(!on) }),
+                None => (tr("Not available"), page(t)),
+            };
+            wide(ui, r, t, glyph, name, sub, state == Some(true), act, None);
+        }
         Tile::Sound => {
             let out = st.sound.devices.iter().find(|d| d.id == st.sound.device);
             let glyph = if out.is_some_and(|d| d.headphones) { g::HEADPHONES } else { g::SPEAKER };
@@ -409,8 +418,6 @@ fn small_tile(ui: &mut Ui, r: Rect, t: Tile) {
         Tile::ColourPicker => (None, Act::ColorPicker),
         Tile::NightLight => (st.night, st.night.map_or(page(t), |on| Act::Night(!on))),
         Tile::DarkMode => (Some(st.all_dark), Act::AllDark(!st.all_dark)),
-        Tile::Airplane => (st.net.airplane, st.net.airplane.map_or(page(t), |on| Act::Airplane(!on))),
-        Tile::Hotspot => (st.net.hotspot, st.net.hotspot.map_or(page(t), |on| Act::Hotspot(!on))),
         // Windows lets nobody else switch it.
         Tile::BatterySaver => (st.battery.map(|b| b.saver), page(t)),
         Tile::Microphones => {
