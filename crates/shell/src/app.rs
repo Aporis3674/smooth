@@ -714,7 +714,12 @@ impl App {
         }
     }
 
-    fn refresh(&mut self, dirty: u32) {
+    fn refresh(&mut self, mut dirty: u32) {
+        let tray = self.shown.panel.as_ref().filter(|p| p.what == What::Widget(Island::Tray)).map(|p| p.monitor);
+        if self.st.tray_open != tray {
+            self.st.tray_open = tray;
+            dirty |= topic::TRAY;
+        }
         let mut failed = false;
         let mut whole = dirty == topic::ALL;
         for s in &mut self.screens {
