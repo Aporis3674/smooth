@@ -1,7 +1,7 @@
 name: ci
 on:
   push:
-    branches: [main]
+    branches: [checks/steady-tray-winx]
   pull_request:
 
 permissions:
@@ -52,3 +52,20 @@ jobs:
         with:
           name: smooth-${{ matrix.arch }}
           path: target/release/smooth.exe
+
+      - if: matrix.arch == 'x64'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory shots
+          foreach ($scene in 'closed','open') {
+            foreach ($theme in 'dark','light','de') {
+              $extra = if ($scene -eq "open") { "open=tray-popup" } else { "" }
+              Start-Process -WindowStyle Hidden -Wait -FilePath target/release/smooth.exe -ArgumentList "--render tray-button shots/$scene-$theme.png $theme $extra screen=1520x960"
+              if (!(Test-Path "shots/$scene-$theme.png")) { throw "Missing $scene $theme" }
+            }
+          }
+      - if: matrix.arch == 'x64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots
+          path: shots
