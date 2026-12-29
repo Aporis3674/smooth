@@ -334,7 +334,7 @@ impl App {
             win::capture(None);
             self.let_go();
         }
-        let empty = |s: &crate::overlay::Overlay| s.m.id == self.st.monitor && crate::views::bar::other_tray(&self.st, s.ctx).is_empty();
+        let empty = |s: &crate::overlay::Overlay| s.m.id == self.st.monitor && crate::views::bar::other_tray(&self.st).is_empty();
         if self.st.tray_drag.is_none() && self.panel() == Some(&What::Widget(Island::Tray)) && self.screens.iter().any(empty) {
             self.close(!self.soft);
         }
@@ -1765,7 +1765,7 @@ impl App {
             }
             Key::Tray => {
                 let here = self.here();
-                let arrow = self.screens.iter().any(|s| s.m.id == here && !crate::views::bar::other_tray(&self.st, s.ctx).is_empty());
+                let arrow = self.screens.iter().any(|s| s.m.id == here && !crate::views::bar::other_tray(&self.st).is_empty());
                 self.open(if arrow { What::Widget(Island::Tray) } else { What::Quick(Quick::Main) }, Some(here), None);
                 // The icons only have places once the panel has been painted.
                 self.focus_tray = true;

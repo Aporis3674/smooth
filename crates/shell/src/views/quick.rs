@@ -80,12 +80,12 @@ fn icons_behind_the_arrow_take_no_more_room_than_they_need() {
     assert_eq!([0, 1, 5, 6, 7, 11, 16, 20, 40].map(shape), [(1, 0), (1, 1), (5, 1), (3, 2), (4, 2), (6, 2), (6, 3), (5, 4), (6, 7)]);
     assert!((6..25).all(|n| n % across(n) != 1), "none is alone in the last row");
 }
-pub fn tray_size(st: &State, ctx: Ctx) -> (f32, f32) {
-    let n = super::bar::other_tray(st, ctx).len().max(1);
+pub fn tray_size(st: &State) -> (f32, f32) {
+    let n = super::bar::other_tray(st).len().max(1);
     (across(n) as f32 * 42.0 + 14.0, n.div_ceil(across(n)) as f32 * 42.0 + 14.0)
 }
 pub fn tray_panel(ui: &mut Ui) {
-    let icons = super::bar::other_tray(ui.st, ui.ctx);
+    let icons = super::bar::other_tray(ui.st);
     let mut a = ui.p.area().inset(7.0, 7.0);
     tray_rows(ui, &mut a, &icons, across(icons.len()));
 }
@@ -238,7 +238,8 @@ pub fn draw(ui: &mut Ui, q: Quick) {
         Quick::Main => main(ui, a),
         Quick::Tray => {
             let mut a = a;
-            head(ui, &mut a, tr("Show on the bar"), None);
+            let title = if ui.st.cfg.bar.tray_arrow { tr("Tray icons") } else { tr("Show on the bar") };
+            head(ui, &mut a, title, None);
             let n = every_tray(ui.st).len();
             if n == 0 {
                 ui.center(tr("No tray icons"), a, 13.0, 400, ui.c.dim);
@@ -681,8 +682,10 @@ pub fn body(ui: &mut Ui, q: Quick) {
                     ui.button(row.cut_right(w).center(w, 28.0), None, label, Kind::Normal, toggle_hidden(key));
                     row.cut_right(8.0);
                 } else {
-                    ui.toggle(r, 12.0, 13.0, on, &label, toggle_pin(key.clone()));
-                    row.cut_right(50.0);
+                    if !st.cfg.bar.tray_arrow {
+                        ui.toggle(r, 12.0, 13.0, on, &label, toggle_pin(key.clone()));
+                        row.cut_right(50.0);
+                    }
                     ui.icon_button(row.cut_right(28.0).center(28.0, 28.0), g::HIDE, tr("Hide this icon"), toggle_hidden(key)).tip = Some(tr("Hide this icon").into());
                     row.cut_right(6.0);
                 }
@@ -879,6 +882,32 @@ fn sessions(ui: &mut Ui, mut a: Rect) {
 mod tests {
     use super::*;
 
+    #[test]
+    fn the_arrow_keeps_even_pinned_icons_inside_the_panel() {
+        use crate::ui::tests::{screen, state, Easel};
+        use smooth_core::config::Island;
+        let mut st = state();
+        let ctx = screen(1080.0);
+        let easel = Easel::new();
+        st.cfg.bar.tray_arrow = true;
+        for key in ["pinned", "other", "hidden"] {
+            let mut icon = smooth_platform::tray::Icon::default();
+            icon.pin_key = key.into();
+            icon.image = Some(smooth_platform::image::Pixels { w: 1, h: 1, bgra: vec![255; 4] }.into());
+            st.tray.push(icon);
+        }
+        st.cfg.bar.toggle_tray_pin("pinned");
+        st.cfg.bar.toggle_tray_hidden("hidden");
+        let bar = easel.draw(&st, ctx, (40.0, 40.0), |ui| crate::views::bar::draw(ui, Island::Tray));
+        assert_eq!(bar.spots.len(), 1);
+        assert!(matches!(bar.spots[0].act, Act::Toggle(What::Widget(Island::Tray))));
+        let panel = easel.draw(&st, ctx, tray_size(&st), tray_panel);
+        assert_eq!(panel.spots.len(), 2);
+        assert!(matches!(panel.spots[0].act, Act::Tray(0)));
+        assert!(matches!(panel.spots[1].act, Act::Tray(1)));
+        st.cfg.bar.tray_arrow = false;
+        assert_eq!(st.tray_pins(), [0]);
+    }
     #[test]
     fn every_paired_device_answers_a_click() {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };

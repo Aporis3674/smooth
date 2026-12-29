@@ -234,6 +234,9 @@ fn swatch(t: &str) -> Option<smooth_core::color::Color> {
 
 /// Corner radius of the glass.
 pub fn radius(st: &State, w: &What, h: f32) -> f32 {
+    if matches!(w, What::Island(smooth_core::config::Island::Tray)) && st.cfg.bar.tray_arrow {
+        return h / 2.0;
+    }
     let round = match w {
         What::Island(_) => (h / 2.0).min(24.0),
         What::Menu(_) | What::Widget(smooth_core::config::Island::Tray) => 18.0,
