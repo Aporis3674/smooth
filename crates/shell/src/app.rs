@@ -2956,7 +2956,7 @@ impl App {
         self.cancel(Tick::Tip);
         self.show_focus(None);
         match what {
-            What::Menu(Menu::Power) => self.st.can_hibernate = util::session::can_hibernate(),
+            What::Menu(Menu::Power | Menu::SystemPower) => self.st.can_hibernate = util::session::can_hibernate(),
             What::Menu(Menu::Adapter) => self.st.adapters = stats::adapters(),
             _ => {}
         }
