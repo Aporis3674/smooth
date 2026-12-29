@@ -1062,7 +1062,8 @@ impl Overlay {
         if others.is_empty() {
             return if pinned { TrayDrop::Keep } else { TrayDrop::Pin(None) };
         }
-        let Some(tray) = self.surface(Slot::Bar(Island::Tray)).filter(|s| s.rect.inset(-14.0, -14.0).contains(x, y)) else { return TrayDrop::Keep };
+        let pins = self.surface(Slot::Bar(Island::TrayPins)).or_else(|| self.surface(Slot::Bar(Island::Tray)));
+        let Some(tray) = pins.filter(|s| s.rect.inset(-14.0, -14.0).contains(x, y)) else { return TrayDrop::Keep };
         // The gap for the one on the pointer does not count.
         let centres = tray.page.out.spots.iter().filter_map(|p| Some((p.drag.as_ref()?, p.r.cx() + tray.rect.x))).filter(|p| p.0 != key);
         TrayDrop::Pin(centres.filter(|p| p.1 > x).map(|p| p.0.clone()).next())

@@ -204,7 +204,7 @@ fn whole(st: &State, i: Island, monitor: isize) -> Option<(String, Act)> {
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
-        Island::Status | Island::Apps | Island::Tray | Island::Desktops => None,
+        Island::Status | Island::Apps | Island::Tray | Island::TrayPins | Island::Desktops => None,
     }
 }
 
@@ -421,20 +421,24 @@ pub fn other_tray(st: &State, ctx: Ctx) -> Vec<usize> {
     all
 }
 
-fn tray(f: &mut Flow, st: &State, ctx: Ctx) {
+fn tray(f: &mut Flow, st: &State, ctx: Ctx, pins_only: bool) {
     let ((pins, visible), arrow) = (pinned_tray(st, ctx), st.cfg.bar.tray_arrow);
-    let others = !other_tray(st, ctx).is_empty();
-    if pins.is_empty() && !others {
+    if !pins_only && arrow && !other_tray(st, ctx).is_empty() {
+        return f.add(H, |ui, r| {
+            if st.cfg.bar.backing == smooth_core::config::Backing::Always {
+                ui.p.circle(r.cx(), r.cy(), H / 2.0, ui.c.card);
+            }
+            ui.p.icon(if st.cfg.bar.edge == Edge::Bottom { g::UP } else { g::DOWN }, r, 22.0, ui.c.text);
+            let label = tr("In the background");
+            let spot = ui.spot(r, label, H / 2.0, Act::Toggle(What::Widget(Island::Tray)));
+            spot.alt = Act::Open(What::Quick(Quick::Tray));
+            spot.tip = Some(label.into());
+        });
+    }
+    if pins.is_empty() {
         return;
     }
     f.gap(5.0);
-    if others {
-        f.add(28.0, |ui, r| {
-            let q = r.center(28.0, 32.0);
-            ui.p.icon(if st.cfg.bar.edge == Edge::Bottom { g::UP } else { g::DOWN }, q, 11.0, ui.c.dim);
-            ui.spot(q, tr("In the background"), 11.0, Act::Toggle(What::Widget(Island::Tray))).alt = Act::Open(What::Quick(Quick::Tray));
-        });
-    }
     for &i in &pins[..visible] {
         f.add(32.0, |ui, r| super::quick::tray_icon(ui, i, r.center(32.0, 32.0)));
     }
@@ -525,7 +529,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
     match i {
         Island::Pill => return pill(f, st, ctx),
         Island::Apps => return apps(f, st, ctx),
-        Island::Tray => return tray(f, st, ctx),
+        Island::Tray | Island::TrayPins => return tray(f, st, ctx, i == Island::TrayPins),
         Island::Desktops => return desks(f, st),
         Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon(g::SCREEN, r, 18.0, c.text)),
         Island::Status => {

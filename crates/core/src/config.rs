@@ -211,6 +211,9 @@ pub enum Island {
     Tray,
     Desktops,
     ShowDesktop,
+    /// The second surface of the tray, never a separate setting.
+    #[serde(skip)]
+    TrayPins,
 }
 
 impl Island {

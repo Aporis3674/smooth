@@ -92,7 +92,7 @@ pub fn topics(w: &What) -> u32 {
     match w {
         What::Island(I::Pill) => PILL | MEDIA | TIMER | NOTES | ICONS | AGENDA | CLOCK | SOUND | LISTS | KEYBOARD | WEATHER,
         What::Island(I::Status) => CLOCK | SECOND | NET | SOUND | POWER | WEATHER | PRIVACY | KEYBOARD,
-        What::Island(I::Tray) | What::Widget(I::Tray) => TRAY | ICONS,
+        What::Island(I::Tray | I::TrayPins) | What::Widget(I::Tray) => TRAY | ICONS,
         What::Island(I::ShowDesktop) => 0,
         What::Island(I::Desktops) => APPS,
         What::Island(I::Apps) | What::Widget(I::Apps) => APPS | ICONS,
@@ -234,6 +234,9 @@ fn swatch(t: &str) -> Option<smooth_core::color::Color> {
 
 /// Corner radius of the glass.
 pub fn radius(st: &State, w: &What, h: f32) -> f32 {
+    if matches!(w, What::Island(smooth_core::config::Island::Tray)) && st.cfg.bar.tray_arrow && (h - bar::H).abs() < 0.01 {
+        return h / 2.0;
+    }
     let round = match w {
         What::Island(_) => (h / 2.0).min(24.0),
         What::Menu(_) | What::Widget(smooth_core::config::Island::Tray) => 18.0,

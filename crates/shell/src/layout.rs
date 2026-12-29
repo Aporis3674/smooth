@@ -35,6 +35,14 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     let at = |i: Island| order.iter().position(|o| *o == i).unwrap_or(0);
     let from_pill = |i: Island| at(i).abs_diff(at(Island::Pill));
     let mut items: Vec<_> = order.iter().map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { bar::size(st, sh, *ctx, *i).0 } }).collect();
+    // Reserve room for both surfaces as one group so the arrow cannot push its pins off the screen.
+    let mut pins = 0.0;
+    if let Some(tray) = items.iter_mut().find(|i| i.kind == Island::Tray && bar.tray_arrow && !bar::other_tray(st, *ctx).is_empty()) {
+        pins = bar::size(st, sh, *ctx, Island::TrayPins).0;
+        if pins > 0.0 {
+            tray.w += GAP + pins;
+        }
+    }
     // Keep the user's position in the order even when all favourite apps are closed.
     items.retain(|i| i.kind != Island::Tray || i.w > 0.0);
     // A panel that grows out of the pill brings it back while it is open.
@@ -90,7 +98,16 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
         // Panels grow away from the edge.
         (p.kind, rect(p.x, if bottom { line + rest / 2.0 - h } else { line - rest / 2.0 }, p.w, h))
     };
-    placed.into_iter().map(place).collect()
+    let mut result: Vec<_> = placed.into_iter().map(place).collect();
+    if pins > 0.0 && owner != Some(Island::Tray) {
+        if let Some(n) = result.iter().position(|(i, _)| *i == Island::Tray) {
+            let r = &mut result[n].1;
+            r.w = bar::H;
+            let icons = rect(r.right() + GAP, r.y, pins, r.h);
+            result.insert(n + 1, (Island::TrayPins, icons));
+        }
+    }
+    result
 }
 
 /// How far from the edge a floating panel starts. Keeps the whole row clear, even when a notification makes the pill taller.
@@ -132,7 +149,7 @@ pub fn alone(st: &State, ctx: Ctx, w: f32) -> f32 {
 }
 /// Keep an open panel where it is although its row has become wider or narrower.
 pub fn hold(st: &State, ctx: Ctx, places: &mut Vec<(Island, Rect)>, i: Island, x: f32) {
-    let zone = |k: Island| st.cfg.bar.zone(k);
+    let zone = |k: Island| st.cfg.bar.zone(if k == Island::TrayPins { Island::Tray } else { k });
     let Some(dx) = places.iter().find(|p| p.0 == i).map(|p| x - p.1.x).filter(|dx| *dx != 0.0) else { return };
     let row: Vec<_> = places.iter().map(|(k, r)| Placed { kind: *k, x: r.x + if zone(*k) == zone(i) { dx } else { 0.0 }, w: r.w }).collect();
     let Some(panel) = row.iter().find(|p| p.kind == i) else { return };
@@ -278,7 +295,12 @@ mod tests {
         st.cfg.bar.toggle_tray_pin("app:chat:2");
         let others = bar::other_tray(&st, ctx);
         assert!(!others.contains(&0) && others.contains(&1) && others.contains(&29));
+        let row = islands(&st, &sh, &mut ctx, None);
+        let arrow = row.iter().find(|p| p.0 == Island::Tray).unwrap().1;
+        let pins = row.iter().find(|p| p.0 == Island::TrayPins).unwrap().1;
+        assert_eq!((arrow.w, arrow.h, pins.x - arrow.right()), (bar::H, bar::H, GAP));
         st.cfg.bar.tray_pins.clear();
+        assert!(!islands(&st, &sh, &mut ctx, None).iter().any(|p| p.0 == Island::TrayPins));
         assert_eq!(bar::other_tray(&st, ctx).len(), 30);
         assert!(bar::size(&st, &sh, ctx, Island::Tray).0 > 0.0);
         for i in 1..=30 {

@@ -1,39 +1,36 @@
-name: Combined local preview
+name: Round tray button
 on:
   push:
-    branches: [preview/project-keyboard]
+    branches: [preview/large-tray-arrow]
 permissions:
   contents: read
 jobs:
   preview:
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [build, test]
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - run: rustup default stable
-      - run: cargo build --release --locked -p smooth-shell
-      - name: Render Project and language previews
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory shots
-          foreach ($variant in 'dark','light','de') {
-            $lang = if ($variant -eq 'de') { 'de' } else { 'en' }
-            foreach ($view in 'quick','menu-keyboard','bar') {
-              $out = "shots/$view-$variant.png"
-              $params = @('--render',$view,$out,$lang,'scale=1.25')
-              if ($variant -eq 'light') { $params += 'light' }
-              if ($view -eq 'quick') { $params += "set=quick.tiles=['network','bluetooth','sound','power','quiet','focus','theme','screenshot','colour-picker','night-light','cast','project']" }
-              if ($view -eq 'bar') { $params += "set=bar.order=['status']" }
-              $proc = Start-Process -FilePath .\target\release\smooth.exe -ArgumentList $params -Wait -PassThru -WindowStyle Hidden -RedirectStandardError "$out.log"
-              Get-Content "$out.log"
-              if ($proc.ExitCode -ne 0 -or !(Test-Path $out)) { throw "Render failed for $out" }
-            }
-          }
-      - uses: actions/upload-artifact@v4
-        if: always()
+      - uses: actions/cache@v4
         with:
-          name: preview
           path: |
-            target/release/smooth.exe
-            shots/*.png
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: tray-${{ matrix.task }}-${{ hashFiles('Cargo.lock') }}
+      - if: matrix.task == 'build'
+        run: cargo build --release --locked -p smooth-shell
+      - if: matrix.task == 'build'
+        uses: actions/upload-artifact@v4
+        with:
+          name: tray-preview
+          path: target/release/smooth.exe
+      - if: matrix.task == 'test'
+        run: cargo test --workspace --locked
+      - if: matrix.task == 'test'
+        run: cargo fmt --all --check

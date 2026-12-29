@@ -291,7 +291,7 @@ pub fn at_rest() -> [(AtRest, &'static str); 6] {
 pub fn island_name(i: Island) -> &'static str {
     match i {
         Island::Status => tr("Clock and status"),
-        Island::Tray => tr("Tray icons"),
+        Island::Tray | Island::TrayPins => tr("Tray icons"),
         Island::Desktops => tr("Virtual desktops"),
         Island::Pill => tr("Pill"),
         Island::Apps => tr("Apps"),
