@@ -341,11 +341,9 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Quick(Quick::Main)
         }
         "tray-quick" | "tray-pins" | "tray-bar" | "tray-arrow" => {
-            for (id, label) in [
-                (r"C:\Windows\System32\SecurityHealthSystray.exe", "Windows Security"),
-                (r"C:\Windows\System32\Taskmgr.exe", "Task Manager"),
-                (r"C:\Windows\System32\fsquirt.exe", "Bluetooth"),
-            ] {
+            for (id, label) in
+                [(r"C:\Windows\System32\SecurityHealthSystray.exe", "Windows Security"), (r"C:\Windows\System32\Taskmgr.exe", "Task Manager"), (r"C:\Windows\System32\fsquirt.exe", "Bluetooth")]
+            {
                 let Some(p) = crate::icons::load(id, None) else { continue };
                 let i = st.tray.len();
                 st.icons.borrow_mut().insert(format!("tray:{i}"), Some(Bitmap::new(p.w, p.h, p.bgra.clone())));
