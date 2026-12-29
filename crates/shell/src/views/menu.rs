@@ -294,7 +294,11 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
         }
         Menu::Tray(pid, key) => {
             let (glyph, label) = if st.cfg.bar.tray_pins.contains(key) { (g::UNPIN, tr("Unpin from the bar")) } else { (g::PIN, tr("Pin to the bar")) };
-            let mut rows = vec![i(glyph, label, super::quick::toggle_pin(key.clone())), i(g::HIDE, tr("Hide this icon"), super::quick::toggle_hidden(key.clone()))];
+            let mut rows = vec![];
+            if !st.cfg.bar.tray_arrow {
+                rows.push(i(glyph, label, super::quick::toggle_pin(key.clone())));
+            }
+            rows.push(i(g::HIDE, tr("Hide this icon"), super::quick::toggle_hidden(key.clone())));
             if let Some(pid) = pid {
                 rows.push(bad(g::STOP, tr("End task"), Act::EndProcess(*pid)));
             }

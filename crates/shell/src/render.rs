@@ -341,14 +341,9 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Quick(Quick::Main)
         }
         "tray-quick" | "tray-pins" | "tray-bar" | "tray-arrow" => {
-            for (id, label) in [
-                ("Microsoft.Windows.Explorer", "Explorer"),
-                (r"C:\Windows\System32\notepad.exe", "Notepad"),
-                (r"C:\Windows\System32\Taskmgr.exe", "Task Manager"),
-                ("MSEdge", "Microsoft Edge"),
-                (r"C:\Windows\System32\SnippingTool.exe", "Snipping Tool"),
-                (r"C:\Windows\System32\mstsc.exe", "Remote Desktop"),
-            ] {
+            for (id, label) in
+                [(r"C:\Windows\System32\SecurityHealthSystray.exe", "Windows Security"), (r"C:\Windows\System32\Taskmgr.exe", "Task Manager"), (r"C:\Windows\System32\fsquirt.exe", "Bluetooth")]
+            {
                 let Some(p) = crate::icons::load(id, None) else { continue };
                 let i = st.tray.len();
                 st.icons.borrow_mut().insert(format!("tray:{i}"), Some(Bitmap::new(p.w, p.h, p.bgra.clone())));
@@ -357,7 +352,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 icon.pin_key = id.into();
                 icon.image = Some(Arc::new(p));
                 st.tray.push(icon);
-                if matches!(i, 0 | 2 | 3) {
+                if matches!(i, 0 | 2) {
                     st.cfg.bar.toggle_tray_pin(id);
                 }
             }
