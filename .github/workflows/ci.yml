@@ -1,7 +1,7 @@
 name: ci
 on:
   push:
-    branches: [main]
+    branches: [checks/tray-return-winx]
   pull_request:
 
 permissions:
@@ -52,3 +52,19 @@ jobs:
         with:
           name: smooth-${{ matrix.arch }}
           path: target/release/smooth.exe
+
+      - if: matrix.arch == 'x64'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory shots
+          foreach ($scene in 'tray-arrow','menu-system','menu-power') {
+            foreach ($theme in 'dark','light','de') {
+              Start-Process -WindowStyle Hidden -Wait -FilePath target/release/smooth.exe -ArgumentList "--render $scene shots/$scene-$theme.png $theme"
+              if (!(Test-Path "shots/$scene-$theme.png")) { throw "Missing $scene $theme" }
+            }
+          }
+      - if: matrix.arch == 'x64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots
+          path: shots
