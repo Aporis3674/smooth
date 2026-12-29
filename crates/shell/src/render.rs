@@ -355,7 +355,8 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.cfg.quick.percent = true;
             What::Quick(Quick::Main)
         }
-        "tray-quick" | "tray-pins" | "tray-bar" | "tray-arrow" => {
+        "tray-popup" => What::Widget(Island::Tray),
+        "tray-button" | "tray-quick" | "tray-pins" | "tray-bar" | "tray-arrow" => {
             for (id, label) in [
                 ("Microsoft.Windows.Explorer", "Explorer"),
                 (r"C:\Windows\System32\notepad.exe", "Notepad"),
@@ -364,6 +365,9 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 (r"C:\Windows\System32\SnippingTool.exe", "Snipping Tool"),
                 (r"C:\Windows\System32\mstsc.exe", "Remote Desktop"),
             ] {
+                if name == "tray-button" && id == "Microsoft.Windows.Explorer" {
+                    continue;
+                }
                 let Some(p) = crate::icons::load(id, None) else { continue };
                 let i = st.tray.len();
                 st.icons.borrow_mut().insert(format!("tray:{i}"), Some(Bitmap::new(p.w, p.h, p.bgra.clone())));
@@ -377,7 +381,11 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 }
             }
             match name {
-                "tray-bar" => {
+                "tray-button" | "tray-bar" => {
+                    if name == "tray-button" {
+                        st.cfg.bar.tray_arrow = true;
+                        st.cfg.bar.tray_pins.clear();
+                    }
                     for i in [Island::Wallpaper, Island::Github, Island::Ai] {
                         st.cfg.bar.put(i, None);
                     }
@@ -872,12 +880,13 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], open: Option<&What>, screen: 
     let sh = &gfx.shared;
     let mut ctx = Ctx { apps: 10, monitor: 1, w: screen.0, h: screen.1 };
     let edge = st.cfg.bar.edge;
+    let grown = open.and_then(|w| Some((overlay::grows_from(st, w)?, views::size(st, sh, ctx, w))));
     let (mut all, mut beside) = (vec![], None);
     let (w, h) = match list.first() {
         None => {
             let panel = open.map(|w| Panel { what: w.clone(), monitor: ctx.monitor, from: source(st, sh, ctx, w) });
-            all = overlay::arrange(st, sh, &mut ctx, panel.as_ref(), None);
-            beside = panel.map(|p| (overlay::place_of(st, sh, ctx, &p, None), p.what));
+            all = overlay::arrange(st, sh, &mut ctx, panel.as_ref(), grown);
+            beside = panel.filter(|_| grown.is_none()).map(|p| (overlay::place_of(st, sh, ctx, &p, None), p.what));
             let far = all.iter().map(|a| a.1).chain(beside.iter().map(|b| b.0)).map(|r| edge.seat(screen, r).far()).fold(90.0, f32::max);
             edge.turn((edge.turn(screen).0, far + 40.0))
         }
@@ -908,7 +917,8 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], open: Option<&What>, screen: 
                 };
                 let sunk = edge.inward(if whole { -layout::sink(st) } else { 0.0 });
                 for (i, r) in &all {
-                    let (r, what) = (r.offset(cut.0 + sunk.0, cut.1 + sunk.1), What::Island(*i));
+                    let what = open.filter(|_| grown.is_some_and(|(owner, _)| owner == *i)).cloned().unwrap_or(What::Island(*i));
+                    let r = r.offset(cut.0 + sunk.0, cut.1 + sunk.1);
                     if !whole || edge.turn((r.w, r.h)).1 > views::bar::PILL_H {
                         glass(p, st, r, views::radius(st, &what, (r.w, r.h)));
                     }
