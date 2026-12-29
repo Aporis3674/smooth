@@ -2,7 +2,7 @@
 use super::bar::{battery_color, battery_glyph, device_color, device_glyph, net_glyph, percent, volume_glyph};
 use crate::state::*;
 use crate::ui::*;
-use smooth_core::config::{Theme, Tile};
+use smooth_core::config::{Edge, Theme, Tile};
 use smooth_core::i18n::{pair, tr};
 use smooth_core::{rect, Rect};
 use smooth_platform::drives::Drive;
@@ -81,14 +81,40 @@ fn icons_behind_the_arrow_take_no_more_room_than_they_need() {
     assert_eq!([0, 1, 5, 6, 7, 11, 16, 20, 40].map(shape), [(1, 0), (1, 1), (5, 1), (3, 2), (4, 2), (6, 2), (6, 3), (5, 4), (6, 7)]);
     assert!((6..25).all(|n| n % across(n) != 1), "none is alone in the last row");
 }
+// The expanded island replaces its opener. Keep a cell for the way back.
+fn tray_grid(icons: usize) -> (usize, usize) {
+    let n = icons + 1;
+    let cols = across(n);
+    (cols, n.div_ceil(cols))
+}
+#[test]
+fn the_return_arrow_always_has_a_cell() {
+    for n in 0..=128 {
+        let (cols, rows) = tray_grid(n);
+        assert!(cols * rows > n);
+        assert_eq!(n / cols, rows - 1);
+    }
+}
 pub fn tray_size(st: &State, ctx: Ctx) -> (f32, f32) {
-    let n = super::bar::other_tray(st, ctx).len().max(1);
-    (across(n) as f32 * 42.0 + 14.0, n.div_ceil(across(n)) as f32 * 42.0 + 14.0)
+    let (cols, rows) = tray_grid(super::bar::other_tray(st, ctx).len());
+    (cols as f32 * 42.0 + 14.0, rows as f32 * 42.0 + 14.0)
 }
 pub fn tray_panel(ui: &mut Ui) {
     let icons = super::bar::other_tray(ui.st, ui.ctx);
     let mut a = ui.p.area().inset(7.0, 7.0);
-    tray_rows(ui, &mut a, &icons, across(icons.len()));
+    let (cols, rows) = tray_grid(icons.len());
+    let x = a.x + (icons.len() % cols) as f32 * 42.0;
+    let y = a.y + (rows - 1) as f32 * 42.0;
+    tray_rows(ui, &mut a, &icons, cols);
+    let back = match super::bar::edge(ui.st) {
+        Edge::Bottom => g::DOWN,
+        Edge::Top => g::UP,
+        Edge::Left => g::LEFT,
+        Edge::Right => g::RIGHT,
+    };
+    let r = rect(x, y, 42.0, 42.0).center(38.0, 38.0);
+    ui.p.icon(back, r, 20.0, ui.c.text);
+    ui.spot(r, tr("Close"), 19.0, Act::Close).tip = Some(tr("Close").into());
 }
 fn brightness(st: &State, ctx: Ctx) -> Option<&smooth_platform::power::Screen> {
     let all = || st.screens.first().filter(|_| st.cfg.quick.all_screens);

@@ -500,7 +500,7 @@ pub fn other_tray(st: &State, ctx: Ctx) -> Vec<usize> {
 
 /// The edge of the screen the bar is at, for what is painted: in a language that is read from right to left the painter turns
 /// both sides around, but an upright bar stays where it is.
-fn edge(st: &State) -> Edge {
+pub(super) fn edge(st: &State) -> Edge {
     match st.cfg.bar.edge {
         Edge::Left if st.rtl => Edge::Right,
         Edge::Right if st.rtl => Edge::Left,
