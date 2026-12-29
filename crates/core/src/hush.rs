@@ -49,11 +49,11 @@ mod tests {
     fn airplane_mode_uses_the_system_switch_and_reads_it_back() {
         for on in [true, false] {
             let radio = std::cell::Cell::new(on);
-            let mode = airplane(Some(on), || Some(radio.get()), |enabled| {
+            let set = |enabled| {
                 radio.set(enabled);
                 true
-            });
-            assert_eq!(mode, Some(on));
+            };
+            assert_eq!(airplane(Some(on), || Some(radio.get()), set), Some(on));
             assert_eq!(radio.get(), !on);
         }
         assert_eq!(airplane(None, || Some(true), |_| panic!()), Some(false));

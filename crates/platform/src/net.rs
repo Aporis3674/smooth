@@ -190,13 +190,13 @@ fn is(r: &Radio, kind: RadioKind) -> bool {
     r.Kind().is_ok_and(|k| k == kind)
 }
 // The undocumented Windows Radio Management service. Keep the two slots before
-// GetSystemRadioState in their original order. Never write the registry directly.
+// get_system_radio_state in their original order. Never write the registry directly.
 #[interface("db3afbfb-08e6-46c6-aa70-bf9a34c30ab7")]
 unsafe trait IRadioManager: IUnknown {
-    fn IsRMSupported(&self, supported: *mut u32) -> HRESULT;
-    fn GetUIRadioInstances(&self, instances: *mut *mut std::ffi::c_void) -> HRESULT;
-    fn GetSystemRadioState(&self, enabled: *mut i32, hardware: *mut i32, reason: *mut i32) -> HRESULT;
-    fn SetSystemRadioState(&self, enabled: i32) -> HRESULT;
+    fn is_rm_supported(&self, supported: *mut u32) -> HRESULT;
+    fn get_ui_radio_instances(&self, instances: *mut *mut std::ffi::c_void) -> HRESULT;
+    fn get_system_radio_state(&self, enabled: *mut i32, hardware: *mut i32, reason: *mut i32) -> HRESULT;
+    fn set_system_radio_state(&self, enabled: i32) -> HRESULT;
 }
 const RADIO_MANAGER: GUID = GUID::from_u128(0x581333f6_28db_41be_bc7a_ff201f12f3f6);
 pub const AIRPLANE_PAGE: &str = "ms-settings:network-airplanemode";
@@ -206,19 +206,14 @@ fn airplane(request: Option<bool>) -> Option<bool> {
     unsafe {
         let manager: IRadioManager = CoCreateInstance(&RADIO_MANAGER, None, CLSCTX_LOCAL_SERVER).ok()?;
         let mut supported = 0;
-        manager.IsRMSupported(&mut supported).ok().ok()?;
-        if supported == 0 {
+        if manager.is_rm_supported(&mut supported).is_err() || supported == 0 {
             return None;
         }
-        smooth_core::hush::airplane(
-            request,
-            || {
-                let (mut enabled, mut hardware, mut reason) = (0, 0, 0);
-                manager.GetSystemRadioState(&mut enabled, &mut hardware, &mut reason).ok().ok()?;
-                Some(enabled != 0)
-            },
-            |enabled| manager.SetSystemRadioState(i32::from(enabled)).is_ok(),
-        )
+        let read = || {
+            let (mut enabled, mut hardware, mut reason) = (0, 0, 0);
+            manager.get_system_radio_state(&mut enabled, &mut hardware, &mut reason).is_ok().then_some(enabled != 0)
+        };
+        smooth_core::hush::airplane(request, read, |enabled| manager.set_system_radio_state(i32::from(enabled)).is_ok())
     }
 }
 
