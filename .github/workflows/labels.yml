@@ -1,0 +1,27 @@
+name: Reproduce keyboard label collisions
+on:
+  push:
+    branches: [checks/keyboard-labels]
+permissions:
+  contents: read
+jobs:
+  reproduce:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 4
+          persist-credentials: false
+      - name: Run the same tests before and after the fix
+        shell: bash
+        run: |
+          set -eu
+          file=crates/core/src/keyboard.rs
+          git show 8575e631b1eb71a006db8d4292582ea6c7376886:$file | sed '/^#\[cfg(test)\]/,$d' > before.rs
+          sed -n '/^#\[cfg(test)\]/,$p' "$file" >> before.rs
+          rustc --edition 2021 --test before.rs -o before.exe
+          for test in languages_sharing_a_region_stay_distinct more_than_ten_keyboards_of_one_language_stay_distinct; do
+            if ./before.exe --exact "tests::$test"; then exit 1; fi
+          done
+          rustc --edition 2021 --test "$file" -o after.exe
+          ./after.exe
