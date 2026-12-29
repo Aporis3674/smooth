@@ -3,7 +3,6 @@ use crate::vpn::{self, Vpn};
 use crate::{headset, hotspot, Post};
 pub use smooth_core::bluetooth::Bluetooth;
 use smooth_core::bluetooth::{devices, kind, Level, Paired};
-use smooth_core::hush::{out, Hush};
 use std::collections::HashMap;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::Arc;
@@ -16,6 +15,7 @@ use windows::Foundation::TypedEventHandler;
 use windows::Networking::Connectivity::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::NetworkManagement::WiFi::*;
+use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_LOCAL_SERVER};
 use windows::Win32::System::Registry::{RegNotifyChangeKeyValue, RegOpenKeyExW, HKEY, HKEY_LOCAL_MACHINE, KEY_NOTIFY, REG_NOTIFY_CHANGE_LAST_SET};
 
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -48,9 +48,9 @@ pub struct Net {
     /// `None`: this computer has no such radio.
     pub wifi: Option<bool>,
     pub bluetooth: Option<bool>,
-    /// Whether everything that sends is off. `None`: nothing here does.
+    /// System airplane mode, independent of any individual radio.
     pub airplane: Option<bool>,
-    /// Airplane mode, chosen in Windows or here. Wi-Fi and Bluetooth can still be switched on in that of Windows.
+    /// The bar can still show the registry state when the radio manager is unavailable.
     pub flight: bool,
     /// Whether the connection is shared, as far as that is watched.
     pub hotspot: Option<bool>,
@@ -76,7 +76,7 @@ impl Net {
     /// Leave the switches as they are shown, because this was read before one of them was used.
     pub fn keep_switches(&mut self, shown: &Net) {
         (self.wifi, self.bluetooth) = (shown.wifi, shown.bluetooth);
-        (self.airplane, self.hotspot) = (shown.airplane, shown.hotspot);
+        (self.airplane, self.flight, self.hotspot) = (shown.airplane, shown.flight, shown.hotspot);
     }
     pub fn asked(&self, d: &Bluetooth) -> Option<Asked> {
         self.asked.iter().find(|a| a.device == d.container).copied()
@@ -189,12 +189,39 @@ fn power(on: bool, which: impl Fn(&Radio) -> bool) {
 fn is(r: &Radio, kind: RadioKind) -> bool {
     r.Kind().is_ok_and(|k| k == kind)
 }
-/// Each with whether it is off.
-fn resting(all: &[Radio]) -> Vec<(String, bool)> {
-    all.iter().map(|r| (r.Name().unwrap_or_default().to_string(), !sends(r))).collect()
+// The undocumented Windows Radio Management service. Keep the two slots before
+// GetSystemRadioState in their original order. Never write the registry directly.
+#[interface("db3afbfb-08e6-46c6-aa70-bf9a34c30ab7")]
+unsafe trait IRadioManager: IUnknown {
+    fn IsRMSupported(&self, supported: *mut u32) -> HRESULT;
+    fn GetUIRadioInstances(&self, instances: *mut *mut std::ffi::c_void) -> HRESULT;
+    fn GetSystemRadioState(&self, enabled: *mut i32, hardware: *mut i32, reason: *mut i32) -> HRESULT;
+    fn SetSystemRadioState(&self, enabled: i32) -> HRESULT;
+}
+const RADIO_MANAGER: GUID = GUID::from_u128(0x581333f6_28db_41be_bc7a_ff201f12f3f6);
+pub const AIRPLANE_PAGE: &str = "ms-settings:network-airplanemode";
+
+fn airplane(request: Option<bool>) -> Option<bool> {
+    // The network worker has initialized COM. All output pointers live through their calls.
+    unsafe {
+        let manager: IRadioManager = CoCreateInstance(&RADIO_MANAGER, None, CLSCTX_LOCAL_SERVER).ok()?;
+        let mut supported = 0;
+        manager.IsRMSupported(&mut supported).ok().ok()?;
+        if supported == 0 {
+            return None;
+        }
+        smooth_core::hush::airplane(
+            request,
+            || {
+                let (mut enabled, mut hardware, mut reason) = (0, 0, 0);
+                manager.GetSystemRadioState(&mut enabled, &mut hardware, &mut reason).ok().ok()?;
+                Some(enabled != 0)
+            },
+            |enabled| manager.SetSystemRadioState(i32::from(enabled)).is_ok(),
+        )
+    }
 }
 
-/// Where Windows keeps the airplane mode. There is no function that tells it.
 const AIRPLANE: &str = r"SYSTEM\CurrentControlSet\Control\RadioManagement\SystemRadioState";
 /// The radios tell of their own changes, but this one is written later, or alone when they were off already.
 fn watch_airplane(tx: Sender<Cmd>) {
@@ -542,8 +569,6 @@ pub fn start(post: Post<Net>, changed: Post<()>) -> Sender<Cmd> {
             std::mem::forget(r);
         }
         watch_airplane(own.clone());
-        let mut hush = Hush::default();
-        let mut flight = false;
         let mut watch = Watch::default();
         let mut watchers: Vec<DeviceWatcher> = vec![];
         let mut net = Net::default();
@@ -591,10 +616,13 @@ pub fn start(post: Post<Net>, changed: Post<()>) -> Sender<Cmd> {
                     }
                 }
                 Cmd::Watch(w) => watch = w,
+                Cmd::Refresh => net.airplane = airplane(None),
                 Cmd::Airplane(on) => {
-                    flight = on;
-                    let list = hush.set(&resting(&radios()), on);
-                    power(!on, |r| r.Name().is_ok_and(|n| list.contains(&n.to_string())));
+                    net.airplane = airplane(Some(on));
+                    if net.airplane != Some(on) {
+                        crate::util::open(AIRPLANE_PAGE);
+                        net.airplane = airplane(None);
+                    }
                     net.asked.clear();
                     devices = true;
                 }
@@ -680,8 +708,8 @@ pub fn start(post: Post<Net>, changed: Post<()>) -> Sender<Cmd> {
             status(&mut net);
             let all = radios();
             let on = |k| all.iter().find(|r| is(r, k)).map(sends);
-            (net.wifi, net.bluetooth, net.airplane) = (on(RadioKind::WiFi), on(RadioKind::Bluetooth), out(&resting(&all)));
-            net.flight = flight && net.airplane == Some(true) || crate::util::reg_u32(HKEY_LOCAL_MACHINE, AIRPLANE, "") == Some(1);
+            (net.wifi, net.bluetooth) = (on(RadioKind::WiFi), on(RadioKind::Bluetooth));
+            net.flight = net.airplane.unwrap_or_else(|| crate::util::reg_u32(HKEY_LOCAL_MACHINE, AIRPLANE, "") == Some(1));
             if watch.hotspot {
                 net.hotspot = hotspot::get();
             }
