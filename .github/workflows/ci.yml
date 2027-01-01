@@ -1,7 +1,7 @@
 name: ci
 on:
   push:
-    branches: [main]
+    branches: [builds/main-3fb1bc5]
   pull_request:
 
 permissions:
